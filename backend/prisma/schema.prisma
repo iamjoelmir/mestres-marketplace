@@ -1,0 +1,380 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// Enum para tipos de usuário
+enum UserRole {
+  CLIENTE
+  PROFISSIONAL
+  ADMIN
+}
+
+// Enum para disponibilidade
+enum DisponibilidadeStatus {
+  DISPONIVEL
+  OCUPADO
+}
+
+// Enum para tipo de obra
+enum TipoObra {
+  PEQUENA
+  MEDIA
+  GRANDE
+  REPAROS
+}
+
+// Enum para status de aprovação
+enum StatusAprovacao {
+  PENDENTE
+  APROVADO
+  BLOQUEADO
+}
+
+// Tabela principal de usuários
+model User {
+  id        Int      @id @default(autoincrement())
+  email     String   @unique
+  senha     String
+  telefone  String
+  role      UserRole
+  ativo     Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relacionamentos
+  perfilCliente       PerfilCliente?
+  perfilProfissional  PerfilProfissional?
+
+  @@index([email])
+  @@index([role])
+}
+
+// Perfil do Cliente
+model PerfilCliente {
+  id      Int    @id @default(autoincrement())
+  userId  Int    @unique
+  nome    String
+  cidade  String
+  estado  String
+  telefone String?
+  bloqueado Boolean @default(false)
+
+  // Relacionamentos
+  user       User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  avaliacoes Avaliacao[]
+  favoritos  Favorito[]
+  contatos   Contato[]
+  solicitacoes SolicitacaoOrcamento[]
+
+  @@index([cidade])
+  @@index([estado])
+}
+
+// Perfil do Profissional
+model PerfilProfissional {
+  id                Int                   @id @default(autoincrement())
+  userId            Int                   @unique
+  nome              String
+  fotoPerfil        String?
+  cidade            String
+  estado            String
+  regiao            String
+  valorDiaria       Float
+  valorMetroQuadrado Float?
+  telefoneWhatsApp  String
+  aceitaLigacao     Boolean               @default(true)
+  disponibilidade   DisponibilidadeStatus @default(DISPONIVEL)
+  statusAprovacao   StatusAprovacao       @default(PENDENTE)
+  bloqueado         Boolean               @default(false)
+  emDestaque        Boolean               @default(false)
+  
+  // Campos opcionais
+  instagram         String?
+  facebook          String?
+  descricao         String?               @db.Text
+  historiaProfissional String?            @db.Text
+  anosExperiencia   Int?
+  cnpj              String?
+  
+  // Métricas de popularidade
+  totalVisualizacoes Int                  @default(0)
+  totalContatos     Int                   @default(0)
+  totalWhatsappCliques Int                @default(0)
+  totalLigacoes     Int                   @default(0)
+  scorePopularidade Float                 @default(0)
+  mediaAvaliacoes   Float                 @default(0)
+  totalAvaliacoes   Int                   @default(0)
+
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
+
+  // Relacionamentos
+  user              User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profissoes        ProfissaoProfissional[]
+  tiposObra         TipoObraProfissional[]
+  portfolio         PortfolioImagem[]
+  avaliacoes        Avaliacao[]
+  favoritos         Favorito[]
+  contatos          Contato[]
+  rankingLogs       RankingLog[]
+  badges            BadgeProfissional[]
+  solicitacoes      SolicitacaoOrcamento[]
+
+  @@index([cidade])
+  @@index([estado])
+  @@index([regiao])
+  @@index([scorePopularidade])
+  @@index([statusAprovacao])
+  @@index([disponibilidade])
+}
+
+// Categorias de Profissões
+model Categoria {
+  id        Int      @id @default(autoincrement())
+  nome      String   @unique
+  descricao String?
+  ativo     Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  // Relacionamentos
+  profissionais ProfissaoProfissional[]
+}
+
+// Relacionamento Many-to-Many: Profissional <-> Categoria
+model ProfissaoProfissional {
+  id            Int                @id @default(autoincrement())
+  profissionalId Int
+  categoriaId   Int
+  principal     Boolean            @default(false)
+
+  profissional  PerfilProfissional @relation(fields: [profissionalId], references: [id], onDelete: Cascade)
+  categoria     Categoria          @relation(fields: [categoriaId], references: [id], onDelete: Cascade)
+
+  @@unique([profissionalId, categoriaId])
+  @@index([profissionalId])
+  @@index([categoriaId])
+}
+
+// Tipos de obra aceitos pelo profissional
+model TipoObraProfissional {
+  id            Int                @id @default(autoincrement())
+  profissionalId Int
+  tipoObra      TipoObra
+
+  profissional  PerfilProfissional @relation(fields: [profissionalId], references: [id], onDelete: Cascade)
+
+  @@unique([profissionalId, tipoObra])
+  @@index([profissionalId])
+}
+
+// Imagens do Portfólio
+model PortfolioImagem {
+  id            Int                @id @default(autoincrement())
+  profissionalId Int
+  url           String
+  descricao     String?
+  ordem         Int                @default(0)
+  createdAt     DateTime           @default(now())
+
+  profissional  PerfilProfissional @relation(fields: [profissionalId], references: [id], onDelete: Cascade)
+
+  @@index([profissionalId])
+}
+
+// Avaliações
+model Avaliacao {
+  id            Int                @id @default(autoincrement())
+  clienteId     Int
+  profissionalId Int
+  estrelas      Int
+  comentario    String?            @db.Text
+  resposta      String?            @db.Text
+  curtidas      Int                @default(0)
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  cliente       PerfilCliente      @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+  profissional  PerfilProfissional @relation(fields: [profissionalId], references: [id], onDelete: Cascade)
+
+  @@unique([clienteId, profissionalId])
+  @@index([profissionalId])
+  @@index([estrelas])
+}
+
+// Favoritos
+model Favorito {
+  id            Int                @id @default(autoincrement())
+  clienteId     Int
+  profissionalId Int
+  createdAt     DateTime           @default(now())
+
+  cliente       PerfilCliente      @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+  profissional  PerfilProfissional @relation(fields: [profissionalId], references: [id], onDelete: Cascade)
+
+  @@unique([clienteId, profissionalId])
+  @@index([clienteId])
+  @@index([profissionalId])
+}
+
+// Registro de contatos
+model Contato {
+  id            Int                @id @default(autoincrement())
+  clienteId     Int
+  profissionalId Int
+  tipoContato   String             // "whatsapp" ou "ligacao"
+  createdAt     DateTime           @default(now())
+
+  cliente       PerfilCliente      @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+  profissional  PerfilProfissional @relation(fields: [profissionalId], references: [id], onDelete: Cascade)
+
+  @@index([clienteId])
+  @@index([profissionalId])
+  @@index([createdAt])
+}
+
+// Configurações do sistema
+model Configuracao {
+  id                Int      @id @default(autoincrement())
+  nomeProjeto       String   @default("Mestres da Obra")
+  corPrimaria       String   @default("#F97316")
+  corSecundaria     String   @default("#FB923C")
+  corRodape         String   @default("#1F2937") // Cor do rodapé
+  logoUrl           String?
+  faviconUrl        String?
+  anunciosAtivos    Boolean  @default(false)
+  updatedAt         DateTime @updatedAt
+  createdAt         DateTime @default(now())
+}
+
+// Anúncios
+model Anuncio {
+  id                Int      @id @default(autoincrement())
+  titulo            String
+  imagemUrl         String
+  linkDestino       String
+  ativo             Boolean  @default(true)
+  posicao           Int      @default(0) // Posição na lista (a cada X profissionais)
+  horaInicio        String?  // HH:MM
+  horaFim           String?  // HH:MM
+  dataInicio        DateTime?
+  dataFim           DateTime?
+  visualizacoes     Int      @default(0)
+  cliques           Int      @default(0)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  // Métricas
+  metricas          MetricaAnuncio[]
+
+  @@index([ativo])
+  @@index([posicao])
+}
+
+// Métricas de anúncios
+model MetricaAnuncio {
+  id          Int      @id @default(autoincrement())
+  anuncioId   Int
+  tipo        String   // 'visualizacao' ou 'clique'
+  ip          String?
+  userAgent   String?
+  createdAt   DateTime @default(now())
+
+  anuncio     Anuncio  @relation(fields: [anuncioId], references: [id], onDelete: Cascade)
+
+  @@index([anuncioId])
+  @@index([tipo])
+  @@index([createdAt])
+}
+
+// Log de ranking para histórico
+model RankingLog {
+  id            Int                @id @default(autoincrement())
+  profissionalId Int
+  score         Float
+  posicao       Int?
+  createdAt     DateTime           @default(now())
+
+  profissional  PerfilProfissional @relation(fields: [profissionalId], references: [id], onDelete: Cascade)
+
+  @@index([profissionalId])
+  @@index([createdAt])
+}
+
+// Badges (selos de destaque)
+model Badge {
+  id        Int      @id @default(autoincrement())
+  nome      String   @unique
+  descricao String
+  icone     String
+  cor       String
+  ativo     Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  profissionais BadgeProfissional[]
+}
+
+// Relacionamento Many-to-Many: Profissional <-> Badge
+model BadgeProfissional {
+  id            Int                @id @default(autoincrement())
+  profissionalId Int
+  badgeId       Int
+  dataInicio    DateTime           @default(now())
+  dataFim       DateTime?
+
+  profissional  PerfilProfissional @relation(fields: [profissionalId], references: [id], onDelete: Cascade)
+  badge         Badge              @relation(fields: [badgeId], references: [id], onDelete: Cascade)
+
+  @@unique([profissionalId, badgeId])
+  @@index([profissionalId])
+}
+
+// Regiões/Bairros para facilitar busca
+model Regiao {
+  id        Int      @id @default(autoincrement())
+  cidade    String
+  estado    String
+  nome      String
+  ativo     Boolean  @default(true)
+
+  @@unique([cidade, estado, nome])
+  @@index([cidade, estado])
+}
+
+// Cidades para facilitar busca
+model Cidade {
+  id     Int    @id @default(autoincrement())
+  nome   String
+  estado String
+  ativo  Boolean @default(true)
+
+  @@unique([nome, estado])
+  @@index([estado])
+}
+
+// Solicitações de orçamento
+model SolicitacaoOrcamento {
+  id               Int      @id @default(autoincrement())
+  clienteId        Int
+  profissionalId   Int
+  nomeCliente      String
+  tamanhoObra      TipoObra
+  endereco         String
+  tipoSolicitacao  String   // 'orcamento' ou 'imediato'
+  descricao        String   @db.Text
+  status           String   @default("PENDENTE") // PENDENTE, ACEITO, RECUSADO, CANCELADO
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  // Relacionamentos
+  cliente          PerfilCliente       @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+  profissional     PerfilProfissional  @relation(fields: [profissionalId], references: [id], onDelete: Cascade)
+
+  @@index([clienteId])
+  @@index([profissionalId])
+  @@index([status])
+}
